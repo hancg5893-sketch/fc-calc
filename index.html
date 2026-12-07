@@ -249,6 +249,383 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--mute);line-h
 
   <!-- 네이버 블로그 이동 CTA -->
   <div class="blog-cta-box">
+    <a class="btn-blog" href="https://blog.naver.com/hancg5893/224507810253" target="_blank" rel="noopener">
+      FC 온라인 시세·강화 꿀팁 더 보기
+      <span>네이버 블로그에서 전체 공략 확인하기 →</span>
+    </a>
+  </div>
+
+  <!-- 애드센스 광고 영역 -->
+  <div class="ad-container">
+    <span class="ad-label">광고</span>
+    <!-- 여기에 애드센스 광고 단위 코드(<ins class="adsbygoogle" ...>)를 붙여넣으세요 -->
+  </div>
+
+  <footer>
+    수수료 계산은 이적시장 기본 수수료 40% 기준 참고용입니다.<br>
+    실제 거래 금액은 게임 내 화면을 꼭 확인하세요.
+  </footer>
+</div>
+
+<div class="pin" id="pin"><span class="lab" id="pinLab">실수령</span><b id="pinVal">0 BP</b></div>
+
+<script>
+{
+const UNIT={gyeong:10n**16n,jo:10n**12n,eok:10n**8n,man:10n**4n};
+const KEYS=['gyeong','jo','eok','man'];
+const COUPONS=[0,10,20,30,35,40,50];
+const st={mode:1,amount:[0n,0n],pc:false,top:false,coupon:0,custom:''};
+try{const s=JSON.parse(localStorage.getItem('fcfee')||'null');if(s){Object.assign(st,s);st.amount=s.amount.map(BigInt)}}catch(e){}
+const $=id=>document.getElementById(id);
+
+function korean(v){
+  if(v<=0n)return '0';
+  const parts=[];let r=v;
+  for(const [k,n] of [['경',UNIT.gyeong],['조',UNIT.jo],['억',UNIT.eok],['만',UNIT.man]]){
+    const q=r/n;r%=n;if(q>0n)parts.push(Number(q).toLocaleString('ko-KR')+k);
+  }
+  if(r>0n)parts.push(Number(r).toLocaleString('ko-KR'));
+  return parts.join(' ');
+}
+const comma=v=>v.toString().replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const short=v=>v===0n?'0':korean(v);
+
+function discount10(){ // in tenths of a percent
+  let c=st.custom!==''?Math.round(parseFloat(st.custom)*10):st.coupon*10;
+  if(!isFinite(c)||c<0)c=0;
+  const raw=(st.pc?300:0)+(st.top?200:0)+c;
+  return {raw,d:Math.min(raw,1000)};
+}
+
+function calc(){
+  const {raw,d}=discount10();
+  // fee multiplier in units of 1/100000: 40% * (1 - d/1000)
+  const feeM=BigInt(40*(1000-d)); // /100000
+  let price,net;
+  if(st.mode===1){price=st.amount[0];}
+  else{
+    net=st.amount[1];
+    const keep=100000n-feeM;
+    price=(net*100000n+keep-1n)/keep; // ceil
+  }
+  const base=price*40n/100n;
+  const fee=price*feeM/100000n;
+  net=price-fee;
+  return {price,base,fee,save:base-fee,net,raw,d};
+}
+
+function render(){
+  const r=calc();
+  document.querySelectorAll('.tab').forEach((t,i)=>t.setAttribute('aria-selected',String(st.mode===i+1)));
+  const amt=st.amount[st.mode-1];
+  KEYS.forEach(k=>{const el=$('u_'+k);const q=amt/UNIT[k]%10000n;const want=q===0n?'':q.toString();if(document.activeElement!==el)el.value=want});
+  const head=st.mode===1?r.net:r.price;
+  $('rLab').textContent=st.mode===1?'최종 실수령 BP':'이 가격 이상으로 등록하세요';
+  $('rBig').innerHTML='';$('rBig').append(korean(head));const sm=document.createElement('small');sm.textContent='BP';$('rBig').append(sm);
+  $('rRaw').textContent=comma(head)+' BP'+(st.mode===2&&amt>0n?' → 실수령 '+korean(r.net)+' BP':'');
+  $('inTitle').firstChild.textContent=st.mode===1?'판매 등록 금액':'받고 싶은 실수령액';
+  $('sALab').textContent=st.mode===1?'판매 등록가':'필요 등록가';
+  $('sA').textContent=short(r.price);
+  $('sBase').textContent=short(r.base);
+  $('sSave').textContent=short(r.save);
+  $('sFee').textContent=short(r.fee);
+  const rate=40*(1000-r.d)/1000;
+  $('sRate').textContent=(+rate.toFixed(2))+'%';
+  $('sRateTxt').textContent='40% × (1 − '+(r.d/10)+'%)';
+  const p=r.price>0n?r.price:1n;
+  const pct=v=>r.price>0n?Number(v*10000n/p)/100+'%':'0%';
+  $('bNet').style.width=r.price>0n?pct(r.net):'60%';$('bFee').style.width=r.price>0n?pct(r.fee):'40%';$('bSave').style.width=r.price>0n?pct(r.save):'0%';
+  $('pc').setAttribute('aria-pressed',st.pc);$('top').setAttribute('aria-pressed',st.top);
+  document.querySelectorAll('.cp').forEach(b=>b.setAttribute('aria-pressed',String(st.custom===''&&+b.dataset.v===st.coupon)));
+  $('cust').closest('.custom').classList.toggle('on',st.custom!=='');
+  $('dTotal').textContent=(r.raw/10)+'%'+(r.raw>1000?' → 100%':'');
+  $('dWarn').hidden=r.raw<=1000;
+  const f=st.mode===1?'실수령 = 등록가 − 등록가 × 40% × (1 − 할인율)':'필요 등록가 = 목표액 ÷ (1 − 40% × (1 − 할인율)), 1 BP 단위 올림';
+  $('formula').textContent=f;
+  $('pinLab').textContent=st.mode===1?'실수령':'필요 등록가';
+  $('pinVal').textContent=korean(head)+' BP';
+  try{localStorage.setItem('fcfee',JSON.stringify({...st,amount:st.amount.map(String)}))}catch(e){}
+}
+
+$('coupons').innerHTML=COUPONS.map(v=>`<button class="cp" data-v="${v}" aria-pressed="false">${v}%</button>`).join('')+'<div class="custom"><label for="cust">직접 입력</label><input id="cust" inputmode="decimal" placeholder="예: 25" maxlength="5"><span>%</span></div>';
+$('cust').value=st.custom;
+
+document.querySelectorAll('.tab').forEach((t,i)=>t.onclick=()=>{st.mode=i+1;render()});
+KEYS.forEach(k=>{$('u_'+k).addEventListener('input',e=>{
+  e.target.value=e.target.value.replace(/\D/g,'').slice(0,4);
+  let v=0n;KEYS.forEach(kk=>{v+=BigInt($('u_'+kk).value||0)*UNIT[kk]});
+  st.amount[st.mode-1]=v;render();
+})});
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
+  const max=10000n*UNIT.gyeong-1n;let v=st.amount[st.mode-1]+BigInt(b.dataset.add);if(v>max)v=max;
+  st.amount[st.mode-1]=v;render();
+});
+$('reset').onclick=()=>{st.amount[st.mode-1]=0n;render()};
+$('pc').onclick=()=>{st.pc=!st.pc;render()};
+$('top').onclick=()=>{st.top=!st.top;render()};
+$('coupons').addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;st.coupon=+b.dataset.v;st.custom='';$('cust').value='';render()});
+$('cust').addEventListener('input',e=>{let v=e.target.value.replace(/[^\d.]/g,'');if(parseFloat(v)>100)v='100';e.target.value=v;st.custom=v;render()});
+
+const io=new IntersectionObserver(es=>{$('pin').classList.toggle('show',!es[0].isIntersecting)},{threshold:0});
+io.observe($('result'));
+if(st.amount[0]===0n&&st.amount[1]===0n){st.amount[0]=12345n*UNIT.eok;st.pc=true;st.coupon=30}
+render();
+}
+</script>
+
+</body>
+</html>
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1410">
+<title>FC 이적시장 수수료 계산기</title>
+<meta name="description" content="FC 온라인 이적시장 판매 수수료와 실수령 BP를 계산합니다. 프리미엄 PC방 30%, TOP CLASS 20%, 수수료 할인 쿠폰을 합산해 바로 계산하고, 원하는 실수령액에 필요한 판매 등록가도 역산합니다.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FC 온라인 이적시장 수수료 & 실수령액 계산기">
+<meta property="og:description" content="PC방·TOP CLASS·쿠폰 할인 합산, 실수령 BP와 목표 금액 역산을 한 번에.">
+<!-- 애드센스 사이트 등록 후 받은 코드(<script async src="https://pagead2.googlesyndication.com/...ca-pub-...">)를 이 줄 아래에 붙여넣으세요 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, game companion tool
+   IDEA the transfer-market sale slip: price split into what you keep and what the market takes
+   PICTURE one large split bar of the sale price: net BP (gold), fee paid (red), discount saved (green)
+   COLOUR night pitch #0b1410, turf #12221a, gold BP #f5c542, fee red #ff5a5f, saved green #3ddc84
+   TYPE Black Han Sans display + Noto Sans KR
+   LAYOUT single column ~520px: tabs, result card, amount input, quick buttons, discounts; sticky slim result bar on scroll */
+:root{color-scheme:dark;--bg:#0b1410;--panel:#13211a;--panel2:#1a2d23;--line:#2a4234;--ink:#eef5f0;--mute:#9db3a6;--gold:#f5c542;--red:#ff5a5f;--green:#3ddc84;--chip:#20372b}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg)}
+body{color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:540px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:calc(32px + env(safe-area-inset-bottom,0px))}
+header{padding-top:18px}
+h1{font:400 clamp(26px,7vw,34px)/1.1 "Black Han Sans",sans-serif;letter-spacing:-.01em;margin:0}
+h1 b{color:var(--gold);font-weight:400}
+.sub{color:var(--mute);font-size:14px;margin:4px 0 0}
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 0 10px}
+.tab{min-height:54px;border:0;border-radius:14px;background:var(--panel);color:var(--mute);font:700 15px/1.2 "Noto Sans KR",sans-serif;cursor:pointer}
+.tab[aria-selected=true]{background:var(--gold);color:#1b1505}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px}
+.card+.card{margin-top:12px}
+.lab{font-size:14px;color:var(--mute);font-weight:500}
+.big{font:400 clamp(28px,8vw,46px)/1.1 "Black Han Sans",sans-serif;color:var(--gold);margin:6px 0 2px;overflow-wrap:anywhere}
+.big small{font-size:.5em;color:var(--ink);margin-left:4px}
+.raw{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bar{display:flex;height:22px;border-radius:11px;overflow:hidden;margin:16px 0 8px;background:var(--panel2)}
+.bar i{display:block;height:100%;transition:width .35s ease}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;background:var(--c)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:var(--panel2);border-radius:14px;padding:12px}
+.stat.wide{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.stat b{display:block;font:400 21px/1.2 "Black Han Sans",sans-serif;margin-top:4px;overflow-wrap:anywhere}
+.stat .s{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.stat.wide b{font-size:34px;margin:0;white-space:nowrap}
+.red{color:var(--red)}.green{color:var(--green)}.gold{color:var(--gold)}
+h2{font-size:17px;margin:0 0 12px;font-weight:700}
+h2 em{font-style:normal;color:var(--mute);font-weight:400;font-size:14px;margin-left:6px}
+.units{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.unit{display:flex;align-items:center;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:0 8px 0 0}
+.unit:focus-within{border-color:var(--gold)}
+.unit input{width:100%;background:none;border:0;color:var(--ink);font:700 20px/1 "Noto Sans KR",sans-serif;text-align:right;padding:16px 4px 16px 8px;outline:none;font-variant-numeric:tabular-nums}
+.unit span{font-weight:700;color:var(--gold);font-size:16px}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.btn{min-height:52px;border:0;border-radius:14px;background:var(--chip);color:var(--ink);font:700 16px/1 "Noto Sans KR",sans-serif;cursor:pointer;touch-action:manipulation}
+.btn:active{transform:scale(.96);background:var(--line)}
+.btn.reset{background:transparent;border:1.5px solid var(--line);color:var(--mute)}
+.toggles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tog{min-height:64px;border:1.5px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);font:700 16px/1.25 "Noto Sans KR",sans-serif;cursor:pointer;text-align:left;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tog small{display:block;font-weight:500;font-size:13px;color:var(--mute)}
+.tog .pct{font:400 20px "Black Han Sans",sans-serif;color:var(--mute)}
+.tog[aria-pressed=true]{border-color:var(--green);background:color-mix(in srgb,var(--green) 14%,var(--bg))}
+.tog[aria-pressed=true] .pct{color:var(--green)}
+.coupons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:14px}
+.cp{min-height:50px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:700 16px "Noto Sans KR",sans-serif;cursor:pointer}
+.cp[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#06200f}
+.custom{grid-column:span 4;display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg);min-height:50px}
+.custom:focus-within,.custom.on{border-color:var(--green)}
+.custom label{color:var(--mute);font-size:14px;white-space:nowrap}
+.custom input{flex:1;background:none;border:0;color:var(--ink);font:700 18px "Noto Sans KR",sans-serif;text-align:right;outline:none;width:100%}
+.sum{margin-top:14px;display:flex;justify-content:space-between;align-items:baseline;font-size:15px;color:var(--mute);gap:8px;flex-wrap:wrap}
+.sum b{color:var(--ink);font-size:17px}
+.warn{color:var(--red);font-size:13px;margin-top:6px}
+.formula{font-size:13px;color:var(--mute);margin-top:12px;line-height:1.6}
+.formula b{color:var(--ink);font-weight:500}
+.pin{position:fixed;left:0;right:0;bottom:0;z-index:9;background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;gap:10px;transform:translateY(110%);transition:transform .25s}
+.pin.show{transform:none}
+.pin .lab{font-size:13px}
+.pin b{font:400 20px "Black Han Sans",sans-serif;color:var(--gold);overflow-wrap:anywhere;text-align:right}
+@media(prefers-reduced-motion:reduce){.bar i,.pin{transition:none}}
+@media(max-width:430px){.units{gap:5px}.unit{padding-right:6px}.unit input{font-size:17px;padding:16px 2px 16px 6px}.unit span{font-size:14px}}
+body{margin:0}
+/* 위 블로그·광고 스타일이 쓰는 변수를 계산기 색과 연결 */
+:root{--card:var(--panel);--border:var(--line);--text-muted:var(--mute)}
+footer{margin-top:24px;text-align:center;font-size:13px;color:var(--mute);line-height:1.6}
+.wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+
+    /* 네이버 블로그 이동 CTA 버튼 */
+    .blog-cta-box {
+      margin-top: 20px;
+      text-align: center;
+    }
+    .btn-blog {
+      display: block;
+      width: 100%;
+      padding: 15px 16px;
+      background: #03c75a; /* 네이버 시그니처 그린 */
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1rem;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(3, 199, 90, 0.25);
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+    .btn-blog:hover {
+      background: #02b351;
+      transform: translateY(-2px);
+    }
+    .btn-blog span {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 500;
+      opacity: 0.9;
+      margin-top: 3px;
+    }
+
+    /* 애드센스 광고 컨테이너 (레이아웃 밀림 방지) */
+    .ad-container {
+      margin: 20px 0 10px;
+      padding: 10px;
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      text-align: center;
+      min-height: 100px;
+      overflow: hidden;
+    }
+    .ad-label {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: block;
+    }
+
+/* 수수료 가이드 (애드센스 심사용 설명글) */
+.guide{margin-top:12px}
+.guide h2{font-size:19px;margin:0 0 10px}
+.guide h3{font-size:16px;margin:22px 0 8px}
+.guide p,.guide li{font-size:15px;line-height:1.7;color:var(--ink);margin:0 0 8px}
+.guide ul{padding-left:20px;margin:0 0 8px}
+.guide .eq{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.8}
+.guide .tbl{overflow-x:auto;margin:6px 0}
+.guide table{width:100%;border-collapse:collapse;font-size:14px}
+.guide th,.guide td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left}
+.guide th{color:var(--mute);font-weight:500}
+.guide td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.guide details{border-bottom:1px solid var(--line);padding:12px 0}
+.guide summary{font-weight:700;font-size:15px;cursor:pointer;min-height:28px}
+.guide details p{margin-top:8px;color:var(--mute)}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>이적시장 <b>실수령액</b> 계산기</h1>
+    <p class="sub">FC 온라인 판매 수수료 40% · 할인 중복 적용</p>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t1" aria-selected="true">1. 판매 실수령액</button>
+    <button class="tab" role="tab" id="t2" aria-selected="false">2. 목표 금액 역산</button>
+  </nav>
+
+  <section class="card" id="result" aria-live="polite">
+    <div class="lab" id="rLab">최종 실수령 BP</div>
+    <div class="big" id="rBig">0<small>BP</small></div>
+    <div class="raw" id="rRaw">0 BP</div>
+    <div class="bar"><i id="bNet" style="background:var(--gold)"></i><i id="bFee" style="background:var(--red)"></i><i id="bSave" style="background:var(--green)"></i></div>
+    <div class="legend"><span style="--c:var(--gold)">실수령</span><span style="--c:var(--red)">낸 수수료</span><span style="--c:var(--green)">할인받은 금액</span></div>
+    <div class="stats">
+      <div class="stat"><span class="lab" id="sALab">판매 등록가</span><b id="sA">0</b></div>
+      <div class="stat"><span class="lab">기본 수수료 (40%)</span><b id="sBase">0</b></div>
+      <div class="stat"><span class="lab">할인받은 금액</span><b class="green" id="sSave">0</b></div>
+      <div class="stat"><span class="lab">실제 낸 수수료</span><b class="red" id="sFee">0</b></div>
+      <div class="stat wide"><div><span class="lab">실질 수수료율</span><div class="s" id="sRateTxt">40% × (1 − 0%)</div></div><b class="gold" id="sRate">40%</b></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 id="inTitle">판매 등록 금액<em>BP</em></h2>
+    <div class="units">
+      <label class="unit"><input id="u_gyeong" inputmode="numeric" maxlength="4" placeholder="0" aria-label="경"><span>경</span></label>
+      <label class="unit"><input id="u_jo" inputmode="numeric" maxlength="4" placeholder="0" aria-label="조"><span>조</span></label>
+      <label class="unit"><input id="u_eok" inputmode="numeric" maxlength="4" placeholder="0" aria-label="억"><span>억</span></label>
+      <label class="unit"><input id="u_man" inputmode="numeric" maxlength="4" placeholder="0" aria-label="만"><span>만</span></label>
+    </div>
+    <div class="quick">
+      <button class="btn" data-add="10000000000">+100억</button>
+      <button class="btn" data-add="100000000000">+1000억</button>
+      <button class="btn" data-add="1000000000000">+1조</button>
+      <button class="btn" data-add="10000000000000">+10조</button>
+      <button class="btn" data-add="100000000000000">+100조</button>
+      <button class="btn reset" id="reset">초기화</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>수수료 할인<em>합산 최대 100%</em></h2>
+    <div class="toggles">
+      <button class="tog" id="pc" aria-pressed="false">프리미엄 PC방<small>PC방 혜택</small><span class="pct">30%</span></button>
+      <button class="tog" id="top" aria-pressed="false">TOP CLASS<small>등급 혜택</small><span class="pct">20%</span></button>
+    </div>
+    <div class="lab" style="margin-top:16px">수수료 할인 쿠폰</div>
+    <div class="coupons" id="coupons"></div>
+    <div class="sum"><span>총 할인율</span><b id="dTotal">0%</b></div>
+    <div class="warn" id="dWarn" hidden>할인 합계가 100%를 넘어 100%로 적용됩니다.</div>
+    <p class="formula" id="formula"></p>
+  </section>
+
+  <section class="card guide" id="guide">
+    <h2>FC 온라인 이적시장 수수료 계산 방법</h2>
+    <p>FC 온라인 이적시장에서 선수를 팔면 판매 금액의 40%가 기본 수수료로 빠집니다. 여기에 프리미엄 PC방, TOP CLASS, 수수료 할인 쿠폰 혜택이 있으면 할인율을 모두 더해서 수수료를 줄여 줍니다. 할인율 합계는 100%를 넘을 수 없습니다.</p>
+    <div class="eq">
+      총 할인율 = 프리미엄 PC방(30%) + TOP CLASS(20%) + 쿠폰 할인율, 최대 100%<br>
+      최종 수수료 = 판매가 × 40% × (1 − 총 할인율)<br>
+      실수령 BP = 판매가 − 최종 수수료
+    </div>
+
+    <h3>1조 BP에 팔았을 때 혜택별 실수령액</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>적용 혜택</th><th>수수료율</th><th>수수료</th><th>실수령</th></tr></thead>
+      <tbody>
+        <tr><td>할인 없음</td><td class="n">40%</td><td class="n">4,000억</td><td class="n">6,000억</td></tr>
+        <tr><td>PC방</td><td class="n">28%</td><td class="n">2,800억</td><td class="n">7,200억</td></tr>
+        <tr><td>PC방 + TOP CLASS</td><td class="n">20%</td><td class="n">2,000억</td><td class="n">8,000억</td></tr>
+        <tr><td>PC방 + TOP + 쿠폰 30%</td><td class="n">8%</td><td class="n">800억</td><td class="n">9,200억</td></tr>
+        <tr><td>PC방 + TOP + 쿠폰 50%</td><td class="n">0%</td><td class="n">0</td><td class="n">1조</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>수수료 할인 쿠폰, 이렇게 쓰면 이득</h3>
+    <ul>
+      <li><b>가장 비싼 카드에 쓰세요.</b> 같은 50% 쿠폰이라도 1조 카드에 쓰면 2,000억, 10조 카드에 쓰면 2조 BP를 아낍니다.</li>
+      <li><b>할인 합계 100%를 넘기지 마세요.</b> PC방과 TOP CLASS가 이미 50%라면 50%를 넘는 쿠폰은 남는 할인율이 버려집니다.</li>
+      <li><b>PC방에서 팔면 기본으로 30%가 빠집니다.</b> 비싼 카드는 프리미엄 PC방에서 판매하는 편이 유리합니다.</li>
+    </ul>
+
+    <h3>자주 묻는 질문</h3>
+    <details><summary>목표 금액 역산은 어떻게 계산하나요?</summary><p>받고 싶은 실수령액을 (1 − 실질 수수료율)로 나눠서 필요한 판매 등록가를 구합니다. 예를 들어 PC방과 TOP CLASS만 적용된 상태(실질 수수료율 20%)에서 10조 BP를 받으려면 12조 5,000억 BP 이상으로 등록해야 합니다.</p></details>
+    <details><summary>할인율 합계가 100%를 넘으면 어떻게 되나요?</summary><p>100%로 계산되어 수수료가 0 BP가 되고, 판매가 전액을 받습니다. 100%를 넘는 부분은 더 이득이 생기지 않으니 남는 쿠폰은 다른 카드를 팔 때 아껴 두세요.</p></details>
+    <details><summary>계산 결과와 게임 화면이 조금 다를 수 있나요?</summary><p>이 계산기는 1 BP 미만을 버림 처리합니다. 이벤트 기간에 혜택 비율이 바뀌거나 게임 내 반올림 방식이 다를 수 있으니, 판매 전에는 게임 내 판매 화면의 예상 수령액을 꼭 확인하세요.</p></details>
+  </section>
+
+  <!-- 네이버 블로그 이동 CTA -->
+  <div class="blog-cta-box">
     <a class="btn-blog" href="https://blog.naver.com/hancg5893" target="_blank" rel="noopener">
       FC 온라인 시세·강화 꿀팁 더 보기
       <span>네이버 블로그에서 전체 공략 확인하기 →</span>
